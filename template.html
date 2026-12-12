@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scaler — Batch Metrics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#eef1f5; --panel:#ffffff; --ink:#1b2333; --muted:#69748b;
+  --line:#e2e7f0; --navy:#243b6b; --indigo:#4f46e5; --indigo-soft:#eceafe;
+  --good:#2f9e6b; --mid:#e0932a; --low:#e5484d;
+  --shadow:0 1px 2px rgba(26,38,64,.06),0 8px 24px rgba(26,38,64,.06);
+}
+*{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.num{font-family:"Space Grotesk",Inter,sans-serif;font-feature-settings:"tnum" 1;letter-spacing:-.01em}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 64px}
+
+/* Header */
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;margin-bottom:18px}
+h1{font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:23px;margin:0;line-height:1.2}
+.sub{color:var(--muted);margin-top:4px;font-size:13px}
+.sub b{color:var(--navy);font-weight:600}
+.srclink{font-size:13px;color:var(--indigo);text-decoration:none;font-weight:500;white-space:nowrap}
+.srclink:hover{text-decoration:underline}
+
+/* Filter bar */
+.controls{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);padding:14px 16px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:16px}
+.ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ctl > label{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.ctl.grow{flex:1 1 200px}
+
+/* Multiselect */
+.ms{position:relative}
+.ms-btn{width:100%;min-width:170px;background:#fff;border:1px solid var(--line);border-radius:9px;
+  padding:9px 30px 9px 11px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;position:relative;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-btn:hover{border-color:#c7cfe0}
+.ms-btn:focus-visible,.date-in:focus-visible,.btn:focus-visible{outline:2px solid var(--indigo);outline-offset:1px}
+.ms-btn::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;
+  border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg)}
+.ms-btn .cnt{display:inline-block;background:var(--indigo-soft);color:var(--indigo);font-weight:600;
+  border-radius:20px;padding:0 7px;font-size:11px;margin-left:6px}
+.pop{position:absolute;z-index:40;top:calc(100% + 6px);left:0;min-width:230px;max-width:320px;
+  background:#fff;border:1px solid var(--line);border-radius:11px;box-shadow:0 12px 34px rgba(26,38,64,.16);
+  padding:8px;display:none;max-height:300px;overflow:auto}
+.pop.open{display:block}
+.pop .head{display:flex;justify-content:space-between;padding:4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.pop .head a{font-size:12px;color:var(--indigo);cursor:pointer;font-weight:500}
+.pop label{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:13px}
+.pop label:hover{background:#f4f6fb}
+.pop input{accent-color:var(--indigo);width:15px;height:15px;flex:none}
+.date-in{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;color:var(--ink);background:#fff}
+.date-row{display:flex;gap:8px;align-items:center}
+.date-row span{color:var(--muted);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
+.seg button{border:0;background:#fff;font:inherit;font-size:12.5px;padding:8px 12px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--navy);color:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 14px;font:inherit;
+  font-weight:500;color:var(--ink);cursor:pointer}
+.btn:hover{border-color:#c7cfe0}
+.spacer{flex:1 1 auto}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px}
+.kpi .k-lab{font-size:12px;color:var(--muted);font-weight:500}
+.kpi .k-val{font-size:34px;font-weight:600;margin-top:6px;line-height:1}
+.kpi .k-val small{font-size:15px;color:var(--muted);font-weight:500;margin-left:2px}
+.kpi .k-sub{font-size:12px;color:var(--muted);margin-top:7px}
+.kpi.hero{background:linear-gradient(180deg,#fff, #fbfcff)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle;margin-right:4px}
+
+/* Panels + charts */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px}
+.panel h2{font-size:14px;margin:0 0 2px;font-weight:600}
+.panel .h-sub{font-size:12px;color:var(--muted);margin-bottom:12px}
+.chart-box{position:relative;height:250px}
+.chart-box.tall{height:330px}
+.chart-box.scrolly{overflow-y:auto;overflow-x:hidden}
+.chart-box.scrolly::-webkit-scrollbar{width:9px}
+.chart-box.scrolly::-webkit-scrollbar-thumb{background:#d4dae6;border-radius:6px}
+.chart-inner{position:relative;min-height:100%}
+
+/* Table */
+.tbl-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.search{border:1px solid var(--line);border-radius:9px;padding:8px 11px;font:inherit;min-width:200px}
+.tbl-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:720px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:#f7f9fc;color:var(--muted);font-weight:600;font-size:11.5px;position:sticky;top:0;cursor:pointer;user-select:none}
+th.sorted::after{content:" ▾";color:var(--indigo)}
+th.sorted.asc::after{content:" ▴"}
+tbody tr:hover{background:#f8faff}
+td.rate{font-family:"Space Grotesk",sans-serif;font-weight:600}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600}
+.rate-chip{padding:2px 9px;border-radius:6px;color:#fff;font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:12.5px}
+.tag{background:#eef1f7;color:#4a566e}
+.tag.mod{background:#fbeee6;color:#b5642a}
+.await{color:var(--muted);font-style:italic}
+td a.rep{color:var(--indigo);text-decoration:none}
+td a.rep:hover{text-decoration:underline}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+.foot{color:var(--muted);font-size:12px;margin-top:14px;text-align:center}
+
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:560px){.wrap{padding:16px 13px 50px}.controls{padding:12px}.ctl.grow,.ms-btn{min-width:0;width:100%}}
+[hidden]{display:none!important}
+.tracks{display:flex;gap:8px;margin-bottom:14px;align-items:center}
+.tracks .tlab{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em;margin-right:2px}
+.tracks button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer;color:var(--navy)}
+.tracks button:hover{border-color:#c7cfe0}
+.tracks button.on{background:var(--indigo);color:#fff;border-color:var(--indigo)}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 16px;font:inherit;font-weight:500;cursor:pointer;color:var(--muted)}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Scaler — Batch Metrics</h1>
+      <div class="sub"><b id="subTrack">DevOps</b> · <span id="subMods"></span> · last refreshed __UPDATED__</div>
+    </div>
+    <a class="srclink" href="__SHEET_URL__" target="_blank" rel="noopener">Open source sheet ↗</a>
+  </header>
+<div class="tracks" id="trackSel"><span class="tlab">Program</span></div>
+<nav class="tabs"><button data-v="classes" class="on">Classes</button><button data-v="learners">Learners</button><button data-v="combined">Combined</button><button data-v="openings">Openings</button></nav>
+
+
+  <div class="controls">
+    <div class="ctl"><label>Batch</label><div class="ms" data-key="batches"></div></div>
+    <div class="ctl"><label>Instructor</label><div class="ms" data-key="instructor"></div></div>
+    <div class="ctl"><label>Module</label><div class="ms" data-key="module"></div></div>
+    <div class="ctl grow"><label>Class topic</label><div class="ms" data-key="topic"></div></div>
+    <div class="ctl"><label>Quick range · from latest class</label>
+      <div class="seg" id="rangeCls">
+        <button data-d="7">1W</button><button data-d="14">2W</button><button data-d="30">1M</button><button data-d="90">3M</button><button data-d="180">6M</button><button data-d="365" class="on">1Y</button><button data-d="all">All</button>
+      </div>
+    </div>
+    <div class="ctl"><label>Date range</label>
+      <div class="date-row">
+        <input type="date" class="date-in" id="dFrom"><span>to</span><input type="date" class="date-in" id="dTo">
+      </div>
+    </div>
+    <div class="ctl"><label>Average</label>
+      <div class="seg" id="avgMode">
+        <button data-m="simple" class="on">Simple</button><button data-m="weighted">Weighted</button>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="reset">Reset filters</button>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="panel"><h2>Average rating by instructor</h2><div class="h-sub">Lowest at top · number = classes · scroll for all</div><div class="chart-box scrolly"><canvas id="cInstr"></canvas></div></div>
+    <div class="panel"><h2>Average rating by batch</h2><div class="h-sub" id="batchSub">Lowest-rated batches first · a joint class counts toward each batch</div><div class="chart-box tall"><canvas id="cBatch"></canvas></div></div>
+  </div>
+  <div class="grid">
+    <div class="panel"><h2>Rating trend over time</h2><div class="h-sub">Daily average across the selected slice</div><div class="chart-box"><canvas id="cTrend"></canvas></div></div>
+    <div class="panel"><h2>Average rating by class topic</h2><div class="h-sub" id="topicSub">Lowest-rated topics first — where to look</div><div class="chart-box tall"><canvas id="cTopic"></canvas></div></div>
+  </div>
+
+  <div class="panel">
+    <div class="tbl-tools">
+      <div><h2 style="display:inline">Class-level detail</h2> <span class="h-sub" id="rowCount" style="margin-left:8px"></span></div>
+      <input class="search" id="search" placeholder="Search topic, batch, instructor…">
+    </div>
+    <div class="tbl-scroll">
+      <table id="tbl">
+        <thead><tr>
+          <th data-c="date">Date</th><th data-c="topic">Class topic</th><th data-c="instructor">Instructor</th>
+          <th data-c="batchStr">Batch(es)</th><th data-c="tag">Module</th>
+          <th data-c="nRatings" style="text-align:right">Responses</th><th data-c="rating" style="text-align:right">Rating</th><th data-c="livePct" style="text-align:right">Live %</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="foot">Ratings are on a 5-point scale · <span class="dot" style="background:var(--good)"></span>≥4.70 &nbsp; <span class="dot" style="background:var(--mid)"></span>4.40–4.69 &nbsp; <span class="dot" style="background:var(--low)"></span>&lt;4.40</div>
+  </div>
+<div class="view" id="v-learners" hidden>
+  <div class="controls">
+    <div class="ctl"><label>Batch</label><select class="date-in" id="lBatch"></select></div>
+    <div class="ctl"><label>Status</label><select class="date-in" id="lStatus"></select></div>
+    <div class="spacer"></div>
+    <div class="sub" style="margin:0">At risk = attendance &lt; 40% or PSP &lt; 25%</div>
+  </div>
+  <div class="kpis" id="lKpis"></div>
+  <div class="grid">
+    <div class="panel"><h2>Average by batch</h2><div class="h-sub">Attendance and PSP (%) · scroll for all</div><div class="chart-box scrolly"><canvas id="lBatchC"></canvas></div></div>
+    <div class="panel"><h2>PSP distribution</h2><div class="h-sub">Learners per PSP band</div><div class="chart-box"><canvas id="lDist"></canvas></div></div>
+  </div>
+  <div class="grid">
+    <div class="panel"><h2>Classes by module</h2><div class="h-sub">Modules taught to the selected learners' batches</div><div class="chart-box"><canvas id="lMod"></canvas></div></div>
+    <div class="panel"><h2>Instructors who taught them</h2><div class="h-sub">Classes per instructor across those batches · scroll for all</div><div class="chart-box scrolly"><canvas id="lInstr"></canvas></div></div>
+  </div>
+  <div class="panel"><h2>Learner detail</h2><div class="h-sub" id="lCount"></div>
+    <div class="tbl-scroll"><table><thead><tr><th>Learner</th><th>Batch</th><th>Status</th><th style="text-align:right">Attendance</th><th style="text-align:right">Assignment</th><th style="text-align:right">Homework</th><th style="text-align:right">Problems</th><th style="text-align:right">PSP</th></tr></thead><tbody id="lBody"></tbody></table></div></div>
+</div>
+<div class="view" id="v-combined" hidden>
+  <div class="controls">
+    <div class="ctl"><label>Time range · by class date</label>
+      <div class="seg" id="rangeCmb">
+        <button data-d="7">1W</button><button data-d="14">2W</button><button data-d="30">1M</button><button data-d="90">3M</button><button data-d="180">6M</button><button data-d="365">1Y</button><button data-d="all" class="on">All</button>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="sub" id="cmbWindow" style="margin:0"></div>
+  </div>
+  <div class="kpis" id="cKpis"></div>
+  <div class="grid">
+    <div class="panel"><h2>Class rating vs learner PSP</h2><div class="h-sub">One dot per batch</div><div class="chart-box"><canvas id="cScatter"></canvas></div></div>
+    <div class="panel"><h2>Live-class vs overall attendance</h2><div class="h-sub">Per batch (%) · scroll for all</div><div class="chart-box scrolly"><canvas id="cBars"></canvas></div></div>
+  </div>
+  <div class="panel"><h2>Batch scorecard</h2><div class="h-sub">Classes and learners joined on batch name</div>
+    <div class="tbl-scroll"><table><thead><tr><th>Batch</th><th style="text-align:right">Learners</th><th style="text-align:right">Active</th><th style="text-align:right">At risk</th><th style="text-align:right">Attendance %</th><th style="text-align:right">PSP %</th><th style="text-align:right">Classes</th><th style="text-align:right">Avg rating</th><th style="text-align:right">Live att. %</th></tr></thead><tbody id="cBody"></tbody></table></div>
+    <div class="foot" id="cNote"></div></div>
+</div>
+<div class="view" id="v-openings" hidden>
+  <div class="controls">
+    <div class="ctl"><label>Time range · by apply-by date</label>
+      <div class="seg" id="oRange">
+        <button data-d="7">1W</button><button data-d="14">2W</button><button data-d="30">1M</button><button data-d="90" class="on">3M</button><button data-d="180">6M</button><button data-d="365">1Y</button><button data-d="all">All</button>
+      </div>
+    </div>
+    <div class="ctl grow"><label>Search company or role</label><input class="search" id="oSearch" placeholder="e.g. Kotak, SRE, intern…" style="width:100%"></div>
+    <div class="ctl"><label>Program</label><select class="date-in" id="oProgram"></select></div>
+    <div class="ctl"><label>Type</label><select class="date-in" id="oType"><option value="">All</option><option value="ft">Full-time</option><option value="intern">Intern</option></select></div>
+    <div class="ctl"><label>Candidate exp (yrs)</label><input type="number" class="date-in" id="oExp" min="0" step="1" placeholder="any" style="width:110px"></div>
+    <div class="spacer"></div>
+    <button class="btn" id="oReset">Reset</button>
+  </div>
+  <div class="kpis" id="oKpis"></div>
+  <div class="grid">
+    <div class="panel"><h2>Roles on offer</h2><div class="h-sub">Normalised job titles · scroll for all</div><div class="chart-box tall scrolly"><canvas id="oRoles"></canvas></div></div>
+    <div class="panel"><h2>Seniority mix</h2><div class="h-sub">Across the filtered openings</div><div class="chart-box tall"><canvas id="oSenior"></canvas></div></div>
+  </div>
+  <div class="grid">
+    <div class="panel"><h2>Experience sought</h2><div class="h-sub">By minimum experience (years)</div><div class="chart-box"><canvas id="oExpC"></canvas></div></div>
+    <div class="panel"><h2>Pay on offer</h2><div class="h-sub">By max CTC band (LPA), where disclosed</div><div class="chart-box"><canvas id="oCtc"></canvas></div></div>
+  </div>
+  <div class="grid">
+    <div class="panel"><h2>Hiring funnel</h2><div class="h-sub">Totals across filtered openings</div><div class="chart-box"><canvas id="oFunnel"></canvas></div></div>
+    <div class="panel"><h2>Top companies</h2><div class="h-sub">By number of postings · scroll for all</div><div class="chart-box tall scrolly"><canvas id="oCompanies"></canvas></div></div>
+  </div>
+  <div class="panel">
+    <div class="tbl-tools"><div><h2 style="display:inline">Job openings</h2> <span class="h-sub" id="oCount" style="margin-left:8px"></span></div></div>
+    <div class="tbl-scroll"><table id="oTbl"><thead><tr>
+      <th data-c="company">Company</th><th data-c="title">Role</th><th data-c="program">Program</th>
+      <th data-c="minExp" style="text-align:right">Experience</th><th data-c="minCtc" style="text-align:right">CTC / stipend</th>
+      <th data-c="notice" style="text-align:right">Notice</th><th data-c="openings" style="text-align:right">Seats</th>
+      <th data-c="lastDate">Apply by</th>
+      <th data-c="e2" style="text-align:right" title="E2 / E3 / E5 eligible learners">Eligible</th>
+      <th data-c="apps" style="text-align:right">Applied</th><th data-c="shortlisted" style="text-align:right">Shortlisted</th><th data-c="offers" style="text-align:right">Offers</th>
+    </tr></thead><tbody id="oBody"></tbody></table></div>
+    <div class="foot">Experience shown in years (stored as months) · CTC in LPA · stipend per month · recruiter contacts excluded</div>
+  </div>
+</div>
+
+</div>
+
+<script>
+const ALLDATA = /*__DATA__*/[];
+ALLDATA.forEach(d=>{ d.batchStr = d.batches.join(", "); d.t = new Date(d.date+"T00:00:00"); });
+// Programs (tracks) come tagged per class from build.py. Each is a self-contained
+// dashboard over its own modules, batches, instructors and dates. DevOps shows first.
+const TRACKS=[...new Set(ALLDATA.map(d=>d.track))].sort((a,b)=> a==="DevOps"?-1 : b==="DevOps"?1 : a.localeCompare(b));
+let TRACK = TRACKS.includes("DevOps") ? "DevOps" : TRACKS[0];
+let DATA = [];
+
+const GOOD="#2f9e6b", MID="#e0932a", LOW="#e5484d";
+const band = r => r==null? "#c3cad8" : r>=4.70?GOOD : r>=4.40?MID : LOW;
+const fmt = r => r==null? "—" : r.toFixed(2);
+
+// ---- filter state
+const state = { batches:new Set(), instructor:new Set(), module:new Set(), topic:new Set(), from:null, to:null, avg:"simple", sort:{c:"date",dir:"desc"}, q:"" };
+const uniq = key => {
+  const s=new Set();
+  DATA.forEach(d=> key==="batches" ? d.batches.forEach(b=>s.add(b)) : s.add(d[key]));
+  return [...s].sort();
+};
+let OPTS={}, MIN, MAX, DEFAULT_FROM;
+// A date N days before the latest class (MAX), clamped to the earliest (MIN). Class data is
+// historical, so the quick ranges anchor to MAX (not today) and always show real data.
+function rangeFrom(days){ if(!MAX) return MIN; const d=new Date(MAX+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()-days);
+  const s=d.toISOString().slice(0,10); return s>MIN?s:MIN; }   // UTC math so the window isn't off-by-one in local time
+function recomputeScope(){
+  DATA = ALLDATA.filter(d=>d.track===TRACK);
+  OPTS = { batches:uniq("batches"), instructor:uniq("instructor"), module:uniq("module"), topic:uniq("topic") };
+  const dates = DATA.map(d=>d.date).filter(Boolean).sort();
+  MIN=dates[0]; MAX=dates[dates.length-1];
+  // Default view = last 12 months of the track's data, anchored to its latest class (the 1Y button).
+  DEFAULT_FROM = MAX ? rangeFrom(365) : (MIN = MAX = new Date().toISOString().slice(0,10));
+}
+function hiliteCls(days){ document.querySelectorAll("#rangeCls button").forEach(b=>b.classList.toggle("on",b.dataset.d===String(days))); }
+function applyDefaultRange(){
+  state.from=DEFAULT_FROM; state.to=MAX;
+  const dF=document.getElementById("dFrom"), dT=document.getElementById("dTo");
+  dF.value=DEFAULT_FROM; dF.min=MIN; dF.max=MAX; dT.value=MAX; dT.min=MIN; dT.max=MAX;
+  hiliteCls(365);
+}
+function setClsRange(d){
+  state.from = (d==="all") ? MIN : rangeFrom(+d);
+  state.to = MAX;
+  document.getElementById("dFrom").value=state.from; document.getElementById("dTo").value=state.to;
+  hiliteCls(d); render();
+}
+function updateHeader(){
+  const st=document.getElementById("subTrack"); if(st) st.textContent=TRACK||"No data";
+  const sm=document.getElementById("subMods"); if(sm) sm.textContent=[...new Set(DATA.map(d=>d.module))].join(" · ");
+}
+
+// ---- multiselect build (rebuilt on every track change so options match the track)
+function buildMultiselects(){
+  document.querySelectorAll(".ms").forEach(ms=>{
+    ms.innerHTML="";
+    const key=ms.dataset.key, opts=OPTS[key]||[];
+    const btn=document.createElement("button"); btn.className="ms-btn"; btn.type="button";
+    const pop=document.createElement("div"); pop.className="pop";
+    const head=document.createElement("div"); head.className="head";
+    const a1=document.createElement("a"); a1.textContent="Select all"; const a2=document.createElement("a"); a2.textContent="Clear";
+    head.append(a1,a2); pop.append(head);
+    opts.forEach(o=>{
+      const lab=document.createElement("label");
+      const cb=document.createElement("input"); cb.type="checkbox"; cb.value=o; cb.checked=state[key].has(o);
+      cb.onchange=()=>{ cb.checked?state[key].add(o):state[key].delete(o); syncBtn(); render(); };
+      const sp=document.createElement("span"); sp.textContent=o;
+      lab.append(cb,sp); pop.append(lab);
+    });
+    a1.onclick=()=>{ pop.querySelectorAll("input").forEach(cb=>{cb.checked=true;state[key].add(cb.value);}); syncBtn(); render(); };
+    a2.onclick=()=>{ pop.querySelectorAll("input").forEach(cb=>{cb.checked=false;}); state[key].clear(); syncBtn(); render(); };
+    btn.onclick=e=>{ e.stopPropagation(); const open=pop.classList.contains("open");
+      document.querySelectorAll(".pop").forEach(p=>p.classList.remove("open")); if(!open)pop.classList.add("open"); };
+    function syncBtn(){ const n=state[key].size;
+      btn.innerHTML = n===0 ? `All <span class="cnt">${opts.length}</span>` : `${n} selected <span class="cnt">${n}</span>`; }
+    ms.append(btn,pop); ms._sync=syncBtn; ms._pop=pop; syncBtn();
+  });
+}
+document.addEventListener("click",()=>document.querySelectorAll(".pop").forEach(p=>p.classList.remove("open")));
+
+// ---- program (track) switcher
+function setTrack(t){
+  if(!TRACKS.includes(t)) return;
+  TRACK=t;
+  ["batches","instructor","module","topic"].forEach(k=>state[k].clear());
+  state.q=""; const sb=document.getElementById("search"); if(sb) sb.value="";
+  recomputeScope(); buildMultiselects(); applyDefaultRange(); updateHeader();
+  document.querySelectorAll("#trackSel button").forEach(b=>b.classList.toggle("on",b.dataset.tr===TRACK));
+  render();
+  if(window.renderActive) window.renderActive();   // refresh learners/combined if visible
+}
+(function(){
+  const sel=document.getElementById("trackSel");
+  TRACKS.forEach(t=>{ const b=document.createElement("button"); b.type="button"; b.dataset.tr=t; b.textContent=t;
+    b.className=t===TRACK?"on":""; b.onclick=()=>setTrack(t); sel.append(b); });
+})();
+
+recomputeScope(); applyDefaultRange(); buildMultiselects(); updateHeader();
+
+document.getElementById("rangeCls").onclick=e=>{ if(e.target.dataset.d) setClsRange(e.target.dataset.d); };
+document.getElementById("dFrom").onchange=e=>{state.from=e.target.value;hiliteCls(null);render();};
+document.getElementById("dTo").onchange=e=>{state.to=e.target.value;hiliteCls(null);render();};
+document.getElementById("avgMode").onclick=e=>{ if(e.target.dataset.m){ state.avg=e.target.dataset.m;
+  [...e.currentTarget.children].forEach(b=>b.classList.toggle("on",b.dataset.m===state.avg)); render(); } };
+document.getElementById("search").oninput=e=>{state.q=e.target.value.toLowerCase();render();};
+document.getElementById("reset").onclick=()=>{
+  ["batches","instructor","module","topic"].forEach(k=>state[k].clear());
+  document.querySelectorAll(".pop input").forEach(cb=>cb.checked=false);
+  document.querySelectorAll(".ms").forEach(ms=>ms._sync());
+  state.from=DEFAULT_FROM;state.to=MAX;document.getElementById("dFrom").value=DEFAULT_FROM;document.getElementById("dTo").value=MAX;hiliteCls(365);
+  state.q="";document.getElementById("search").value="";
+  render();
+};
+document.querySelectorAll("#tbl th[data-c]").forEach(th=>th.onclick=()=>{
+  const c=th.dataset.c; state.sort.dir = state.sort.c===c && state.sort.dir==="asc" ? "desc":"asc"; state.sort.c=c; render();
+});
+
+// ---- filtering + aggregation
+function filtered(){
+  return DATA.filter(d=>{
+    if(state.batches.size && !d.batches.some(b=>state.batches.has(b))) return false;
+    if(state.instructor.size && !state.instructor.has(d.instructor)) return false;
+    if(state.module.size && !state.module.has(d.module)) return false;
+    if(state.topic.size && !state.topic.has(d.topic)) return false;
+    if(state.from && d.date<state.from) return false;
+    if(state.to && d.date>state.to) return false;
+    if(state.q){ const hay=(d.topic+" "+d.instructor+" "+d.batchStr+" "+d.tag).toLowerCase(); if(!hay.includes(state.q)) return false; }
+    return true;
+  });
+}
+// average over a list, respecting simple/weighted; only rated rows
+function avgOf(list){
+  const r=list.filter(d=>d.rating!=null);
+  if(!r.length) return null;
+  if(state.avg==="weighted"){ let num=0,den=0; r.forEach(d=>{num+=d.rating*d.nRatings;den+=d.nRatings;}); return den?num/den:null; }
+  return r.reduce((s,d)=>s+d.rating,0)/r.length;
+}
+
+let charts={};
+// horizontal bar chart, worst-at-top. items:[{k,v,n}] in top->bottom order.
+// A category-heavy chart sits in a .scrolly box and grows a .chart-inner so every row stays readable.
+function hbar(id,items,opt){
+  opt=opt||{}; const perBar=opt.perBar||24, unit=opt.unit||"classes";
+  const canvas=document.getElementById(id);
+  const inner0=canvas.parentElement.classList.contains("chart-inner");
+  const box=inner0?canvas.parentElement.parentElement:canvas.parentElement;
+  const scroll=box.classList.contains("scrolly");
+  let inner=inner0?canvas.parentElement:null;
+  if(scroll){
+    if(!inner){ inner=document.createElement("div"); inner.className="chart-inner"; box.insertBefore(inner,canvas); inner.append(canvas); }
+    inner.style.height=Math.max(box.clientHeight-2, items.length*perBar+24)+"px";
+  }
+  const arr=items; // items are pre-sorted worst-first; Chart.js draws index 0 at the top
+  if(charts[id])charts[id].destroy();
+  charts[id]=new Chart(canvas,{type:"bar",data:{labels:arr.map(x=>x.k),datasets:[{data:arr.map(x=>x.v),
+    backgroundColor:arr.map(x=>band(x.v)),borderRadius:5,barThickness:scroll?Math.max(9,perBar-10):undefined,maxBarThickness:30}]},
+    options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:c=>arr[c[0].dataIndex].k,
+        label:c=>" "+(c.parsed.x==null?"—":c.parsed.x.toFixed(2))+"  ·  "+arr[c.dataIndex].n+" "+unit}}},
+      scales:{x:{min:3,max:5,ticks:{stepSize:.5},grid:{color:"#eef1f6"}},
+              y:{grid:{display:false},ticks:{autoSkip:false,font:{size:11},
+                callback:function(v){const l=this.getLabelForValue(v);return l.length>30?l.slice(0,29)+"…":l;}}}}}});
+}
+function groupAvg(list,keyFn){
+  const m=new Map();
+  list.forEach(d=>{ const keys=keyFn(d); keys.forEach(k=>{ if(!m.has(k))m.set(k,[]); m.get(k).push(d); }); });
+  return m;
+}
+
+function render(){
+  const f=filtered();
+  // KPIs
+  const overall=avgOf(f);
+  const held=f.length, resp=f.filter(d=>d.rating!=null).reduce((s,d)=>s+d.nRatings,0);
+  const awaiting=f.filter(d=>d.rating==null).length;
+  const batchesCovered=new Set(); f.forEach(d=>d.batches.forEach(b=>batchesCovered.add(b)));
+  const kbox=document.getElementById("kpis");
+  kbox.innerHTML="";
+  const kpi=(lab,val,sub,heroCol)=>{
+    const el=document.createElement("div"); el.className="kpi"+(heroCol?" hero":"");
+    el.innerHTML=`<div class="k-lab">${lab}</div><div class="k-val num" ${heroCol?`style="color:${heroCol}"`:""}>${val}</div><div class="k-sub">${sub}</div>`;
+    kbox.append(el);
+  };
+  kpi("Average rating", overall==null?"—":overall.toFixed(2)+"<small>/5</small>",
+      state.avg==="weighted"?"response-weighted":"simple mean of classes", overall==null?null:band(overall));
+  kpi("Classes held", held, awaiting?`${awaiting} awaiting feedback`:"all have feedback");
+  kpi("Feedback responses", resp.toLocaleString(), "learner ratings collected");
+  const lp=f.filter(d=>d.livePct!=null); kpi("Avg live attendance", lp.length?(lp.reduce((a,d)=>a+d.livePct,0)/lp.length).toFixed(1)+"<small>%</small>":"—", "of eligible mentees, per class");
+
+  // charts — instructor: every instructor, lowest rating at top, panel scrolls
+  const gi=groupAvg(f,d=>[d.instructor]);
+  let ins=[...gi.keys()].map(k=>({k,v:avgOf(gi.get(k)),n:gi.get(k).length})).filter(x=>x.v!=null);
+  ins.sort((a,b)=>a.v-b.v);
+  hbar("cInstr",ins,{perBar:24,unit:"classes"});
+
+  // batch: too many to show all, so surface the lowest-rated with enough classes to trust
+  const MINB=3, TOPB=18;
+  const gb=groupAvg(f,d=>d.batches);
+  let bt=[...gb.keys()].map(k=>({k:k.replace("DSML ",""),v:avgOf(gb.get(k)),n:gb.get(k).length})).filter(x=>x.v!=null&&x.n>=MINB);
+  bt.sort((a,b)=>a.v-b.v);
+  const btShown=bt.slice(0,TOPB);
+  hbar("cBatch",btShown,{perBar:16,unit:"classes"});
+  document.getElementById("batchSub").textContent = bt.length
+    ? `${btShown.length} lowest-rated of ${bt.length} batches with ≥${MINB} classes`
+    : `No batch has ≥${MINB} classes in this slice`;
+
+  // trend
+  const gd=groupAvg(f,d=>[d.date]);
+  const tLabels=[...gd.keys()].sort();
+  const tVals=tLabels.map(k=>avgOf(gd.get(k)));
+  const ctx=document.getElementById("cTrend"); if(charts.cTrend)charts.cTrend.destroy();
+  charts.cTrend=new Chart(ctx,{type:"line",data:{labels:tLabels.map(d=>d.slice(5)),datasets:[{data:tVals,
+    borderColor:"#4f46e5",backgroundColor:"rgba(79,70,229,.08)",fill:true,tension:.3,spanGaps:true,
+    pointRadius:3,pointBackgroundColor:tVals.map(band),pointBorderColor:"#fff",pointBorderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>" "+(c.parsed.y==null?"—":c.parsed.y.toFixed(2))}}},
+      scales:{y:{min:3,max:5,ticks:{stepSize:.2},grid:{color:"#eef1f6"}},x:{grid:{display:false},ticks:{font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:12}}}}});
+
+  // topic: lowest-rated topics with enough responses to be worth a look
+  const MINR=5, TOPT=18;
+  const gt=groupAvg(f,d=>[d.topic]);
+  let tp=[...gt.keys()].map(k=>({k,v:avgOf(gt.get(k)),n:gt.get(k).length,
+      resp:gt.get(k).reduce((s,d)=>s+(d.nRatings||0),0)})).filter(x=>x.v!=null&&x.resp>=MINR);
+  tp.sort((a,b)=>a.v-b.v);
+  const tpShown=tp.slice(0,TOPT);
+  hbar("cTopic",tpShown,{perBar:18,unit:"classes"});
+  document.getElementById("topicSub").textContent = tp.length
+    ? `${tpShown.length} lowest-rated of ${tp.length} topics with ≥${MINR} responses`
+    : `No topic has ≥${MINR} responses in this slice`;
+
+  // table
+  const s=state.sort;
+  const rows=[...f].sort((a,b)=>{
+    let x=a[s.c],y=b[s.c];
+    if(s.c==="rating"||s.c==="nRatings"||s.c==="livePct"){x=x??-1;y=y??-1;}
+    if(x<y)return s.dir==="asc"?-1:1; if(x>y)return s.dir==="asc"?1:-1; return 0;
+  });
+  document.querySelectorAll("#tbl th").forEach(th=>{th.classList.remove("sorted","asc");
+    if(th.dataset.c===s.c){th.classList.add("sorted");if(s.dir==="asc")th.classList.add("asc");}});
+  const tb=document.getElementById("tbody"); tb.innerHTML="";
+  if(!rows.length){ tb.innerHTML=`<tr><td colspan="8"><div class="empty">No classes match these filters. Try widening the date range or clearing a dropdown.</div></td></tr>`; }
+  rows.forEach(d=>{
+    const tr=document.createElement("tr");
+    const rc = d.rating==null ? `<span class="await">awaiting</span>`
+      : `<span class="rate-chip" style="background:${band(d.rating)}">${d.rating.toFixed(2)}</span>`;
+    tr.innerHTML=`<td>${d.date}</td><td>${d.topic}</td><td>${d.instructor}</td>
+      <td>${d.batchStr}</td><td><span class="pill tag ${d.module==='DevOps Tools 1'||d.module==='DevOps Tools 2'?'mod':''}">${d.module}</span></td>
+      <td style="text-align:right">${d.nRatings??"—"}</td><td class="rate" style="text-align:right">${rc}</td>
+      <td style="text-align:right">${d.livePct==null?"—":d.livePct.toFixed(1)+"%"}</td>`;
+    tb.append(tr);
+  });
+  document.getElementById("rowCount").textContent=`${rows.length} of ${DATA.length} classes`;
+}
+render();
+</script>
+<script>
+const LEARNERS = /*__LEARNERS__*/[];
+const JOBS = /*__JOBS__*/[];
+(function(){
+const $=id=>document.getElementById(id);
+const avg=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null};
+const f1=x=>x==null?"—":x.toFixed(1);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const by=(arr,fn)=>{const m=new Map();arr.forEach(x=>{const k=fn(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});return m};
+const risk=l=>(l.attendance!=null&&l.attendance<40)||(l.psp!=null&&l.psp<25);
+const lc={}; const chart=(id,cfg)=>{ if(lc[id])lc[id].destroy(); lc[id]=new Chart($(id),cfg); };
+const kp=(lab,val,sub)=>`<div class="kpi"><div class="k-lab">${lab}</div><div class="k-val num">${val}</div><div class="k-sub">${sub}</div></div>`;
+const opts=(el,vals)=>{ el.innerHTML=""; el.append(new Option("All","")); vals.forEach(v=>el.append(new Option(v,v))); };
+const sc={y:{min:0,max:100,grid:{color:"#eef1f6"}},x:{grid:{display:false},ticks:{autoSkip:false,font:{size:10},maxRotation:60}}};
+const corr=p=>{const n=p.length;if(n<3)return null;const mx=avg(p.map(a=>a[0])),my=avg(p.map(a=>a[1]));let sxy=0,sxx=0,syy=0;
+  p.forEach(([x,y])=>{sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2;syy+=(y-my)**2});return sxx&&syy?sxy/Math.sqrt(sxx*syy):null};
+const td=v=>`<td style="text-align:right">${v}</td>`;
+// horizontal grouped bars in a scrollable panel — readable with dozens of batches
+const hgroup=(id,labels,datasets,perBar)=>{
+  perBar=perBar||36;
+  const canvas=$(id), inner0=canvas.parentElement.classList.contains("chart-inner");
+  const box=inner0?canvas.parentElement.parentElement:canvas.parentElement;
+  let inner=inner0?canvas.parentElement:null;
+  if(box.classList.contains("scrolly")){
+    if(!inner){inner=document.createElement("div");inner.className="chart-inner";box.insertBefore(inner,canvas);inner.append(canvas);}
+    inner.style.height=Math.max(box.clientHeight-2, labels.length*perBar+28)+"px";
+  }
+  chart(id,{type:"bar",data:{labels,datasets},
+    options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{position:"top"}},
+      scales:{x:{min:0,max:100,grid:{color:"#eef1f6"}},
+              y:{grid:{display:false},ticks:{autoSkip:false,font:{size:10},
+                callback:function(v){const l=this.getLabelForValue(v);return l.length>28?l.slice(0,27)+"…":l;}}}}}});
+};
+// single-series horizontal count bars; grows a .chart-inner when its box scrolls
+const hcount=(id,names,vals,color)=>{
+  const canvas=$(id), inner0=canvas.parentElement.classList.contains("chart-inner");
+  const box=inner0?canvas.parentElement.parentElement:canvas.parentElement;
+  let inner=inner0?canvas.parentElement:null;
+  if(box.classList.contains("scrolly")){
+    if(!inner){inner=document.createElement("div");inner.className="chart-inner";box.insertBefore(inner,canvas);inner.append(canvas);}
+    inner.style.height=Math.max(box.clientHeight-2, names.length*26+24)+"px";
+  }
+  chart(id,{type:"bar",data:{labels:names,datasets:[{data:vals,backgroundColor:color,borderRadius:4,barThickness:14,maxBarThickness:22}]},
+    options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>" "+c.parsed.x+" classes"}}},
+      scales:{x:{beginAtZero:true,grid:{color:"#eef1f6"},ticks:{precision:0}},
+              y:{grid:{display:false},ticks:{autoSkip:false,font:{size:11},
+                callback:function(v){const l=this.getLabelForValue(v);return l.length>26?l.slice(0,25)+"…":l;}}}}}});
+};
+
+function renderL(){
+  const b=$("lBatch").value,s=$("lStatus").value;
+  const f=LEARNERS.filter(l=>(!b||l.batch===b)&&(!s||l.status===s)), rk=f.filter(risk).length;
+  $("lKpis").innerHTML=kp("Learners",f.length,f.filter(l=>l.status==="Active").length+" active")
+    +kp("Avg attendance",f1(avg(f.map(l=>l.attendance)))+"<small>%</small>","overall class attendance")
+    +kp("Avg PSP",f1(avg(f.map(l=>l.psp)))+"<small>%</small>","as reported in the sheet")
+    +kp("At risk",rk,f.length?Math.round(100*rk/f.length)+"% of learners":"—");
+  const g=by(f,l=>l.batch||"(none)");
+  const names=[...g.keys()].sort((a,b)=>(avg(g.get(a).map(l=>l.attendance))||0)-(avg(g.get(b).map(l=>l.attendance))||0));
+  hgroup("lBatchC",names,[
+    {label:"Attendance %",data:names.map(n=>avg(g.get(n).map(l=>l.attendance))),backgroundColor:"#4f46e5",borderRadius:3,barThickness:11},
+    {label:"PSP %",data:names.map(n=>avg(g.get(n).map(l=>l.psp))),backgroundColor:"#2f9e6b",borderRadius:3,barThickness:11}],34);
+  const bins=[0,0,0,0,0]; f.forEach(l=>{if(l.psp!=null)bins[Math.max(0,Math.min(4,Math.floor(l.psp/20)))]++});
+  chart("lDist",{type:"bar",data:{labels:["0–20","20–40","40–60","60–80","80–100"],datasets:[{data:bins,
+    backgroundColor:["#e5484d","#e0932a","#c3cad8","#7cc4a0","#2f9e6b"],borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:"#eef1f6"}},x:{grid:{display:false}}}}});
+  // modules + instructors that taught these learners — joined via batch (learner rows carry
+  // no module/instructor, so coverage is derived from the classes delivered to their batches)
+  const bset=new Set(f.map(l=>l.batch).filter(Boolean));
+  const cls=DATA.filter(d=>d.batches.some(b=>bset.has(b)));
+  const modCount=by(cls,c=>c.module), insCount=by(cls,c=>c.instructor);
+  const modNames=[...modCount.keys()].sort((a,b)=>modCount.get(b).length-modCount.get(a).length);
+  hcount("lMod",modNames,modNames.map(m=>modCount.get(m).length),"#4f46e5");
+  const insNames=[...insCount.keys()].sort((a,b)=>insCount.get(b).length-insCount.get(a).length);
+  hcount("lInstr",insNames,insNames.map(n=>insCount.get(n).length),"#2f9e6b");
+  const rows=[...f].sort((a,c)=>(a.psp??-1)-(c.psp??-1)).slice(0,200);
+  $("lCount").textContent=`showing ${rows.length} of ${f.length}, lowest PSP first`;
+  $("lBody").innerHTML=rows.map(l=>`<tr${risk(l)?' style="background:#fff5f5"':""}><td>${esc(l.name||l.id||"—")}</td><td>${esc(l.batch)}</td><td>${esc(l.status)}</td>`
+    +td(f1(l.attendance))+td(f1(l.assignment))+td(f1(l.homework))+td(l.problems??"—")+`<td class="rate" style="text-align:right">${f1(l.psp)}</td></tr>`).join("");
+}
+
+let cRangeDays="all";
+function renderC(){
+  const CD = cRangeDays==="all" ? DATA : (()=>{ const from=rangeFrom(+cRangeDays); return DATA.filter(d=>d.date>=from); })();
+  const win=$("cmbWindow"); if(win) win.textContent = cRangeDays==="all" ? `all classes (${DATA.length})` : `${CD.length} classes since ${rangeFrom(+cRangeDays)}`;
+  const cb=by(CD.flatMap(d=>d.batches.map(b=>({b,d}))),x=>x.b), lb=by(LEARNERS,l=>l.batch);
+  const rows=[...lb.keys()].filter(k=>cb.has(k)).sort().map(n=>{const L=lb.get(n),C=cb.get(n).map(x=>x.d);
+    return {n,learners:L.length,active:L.filter(l=>l.status==="Active").length,risk:L.filter(risk).length,
+      att:avg(L.map(l=>l.attendance)),psp:avg(L.map(l=>l.psp)),classes:C.length,rating:avg(C.map(c=>c.rating)),live:avg(C.map(c=>c.livePct))};});
+  const pts=rows.filter(r=>r.rating!=null&&r.psp!=null), r=corr(pts.map(p=>[p.rating,p.psp]));
+  const tl=rows.reduce((s,x)=>s+x.learners,0), tr=rows.reduce((s,x)=>s+x.risk,0);
+  $("cKpis").innerHTML=kp("Batches matched",rows.length,`of ${lb.size} learner batches`)+kp("Learners covered",tl,"in matched batches")
+    +kp("At risk",tl?Math.round(100*tr/tl)+"%":"—","attendance &lt; 40% or PSP &lt; 25%")
+    +kp("Rating ↔ PSP",r==null?"—":r.toFixed(2),`correlation over ${pts.length} batches, not causation`);
+  const miss=[...lb.keys()].filter(k=>!cb.has(k));
+  $("cNote").textContent=miss.length?`No class data matched for: ${miss.slice(0,8).join(", ")}${miss.length>8?" …":""}. Batch names must match exactly in both tabs.`:"All learner batches matched class data.";
+  chart("cScatter",{type:"scatter",data:{datasets:[{data:pts.map(p=>({x:p.rating,y:p.psp})),backgroundColor:"#4f46e5",pointRadius:5}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${pts[c.dataIndex].n}: rating ${c.parsed.x.toFixed(2)}, PSP ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{x:{title:{display:true,text:"Avg class rating"},grid:{color:"#eef1f6"}},y:{min:0,max:100,title:{display:true,text:"Avg learner PSP %"},grid:{color:"#eef1f6"}}}}});
+  const cbRows=[...rows].sort((a,b)=>(a.att||0)-(b.att||0));
+  hgroup("cBars",cbRows.map(x=>x.n),[
+    {label:"Class live attendance %",data:cbRows.map(x=>x.live),backgroundColor:"#e0932a",borderRadius:3,barThickness:11},
+    {label:"Learner overall attendance %",data:cbRows.map(x=>x.att),backgroundColor:"#4f46e5",borderRadius:3,barThickness:11}],34);
+  $("cBody").innerHTML=rows.map(x=>`<tr><td>${esc(x.n)}</td>`+td(x.learners)+td(x.active)+td(x.risk)+td(f1(x.att))+td(f1(x.psp))+td(x.classes)+td(x.rating==null?"—":x.rating.toFixed(2))+td(f1(x.live))+"</tr>").join("");
+}
+
+// ---- Openings (job profiles). Independent of the class program switcher; has its own filters.
+const oState={c:"lastDate",dir:"desc",q:"",program:"",type:"",exp:null,range:90};
+const TODAY=new Date().toISOString().slice(0,10);
+const nn=x=>{ if(x==null)return null; const v=Math.round(x*10)/10; return v%1===0?String(v):v.toFixed(1); };
+function expStr(j){ if(j.minExp==null&&j.maxExp==null)return "-";
+  const a=j.minExp==null?null:nn(j.minExp/12), b=j.maxExp==null?null:nn(j.maxExp/12);
+  if(a!=null&&b!=null)return a===b?`${a} yr`:`${a}-${b} yr`; return `${a??b} yr`; }
+function payStr(j){ if(j.intern)return j.stipend!=null?`₹${j.stipend.toLocaleString("en-IN")}/mo`:"stipend";
+  if(j.minCtc==null&&j.maxCtc==null)return j.negotiable?"negotiable":"-";
+  const a=nn(j.minCtc),b=nn(j.maxCtc); if(a!=null&&b!=null)return a===b?`${a} LPA`:`${a}-${b} LPA`; return `${a??b} LPA`; }
+// horizontal bars that grow a .chart-inner inside a .scrolly box (reused across the openings charts)
+const ohbar=(id,labels,data,color,unit)=>{
+  const canvas=$(id), inner0=canvas.parentElement.classList.contains("chart-inner");
+  const box=inner0?canvas.parentElement.parentElement:canvas.parentElement;
+  let inner=inner0?canvas.parentElement:null;
+  if(box.classList.contains("scrolly")){
+    if(!inner){inner=document.createElement("div");inner.className="chart-inner";box.insertBefore(inner,canvas);inner.append(canvas);}
+    inner.style.height=Math.max(box.clientHeight-2, labels.length*26+24)+"px";
+  }
+  chart(id,{type:"bar",data:{labels,datasets:[{data,backgroundColor:color,borderRadius:4,barThickness:14,maxBarThickness:24}]},
+    options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>" "+c.parsed.x+(unit?(" "+unit):"")}}},
+      scales:{x:{beginAtZero:true,grid:{color:"#eef1f6"},ticks:{precision:0}},
+              y:{grid:{display:false},ticks:{autoSkip:false,font:{size:11},callback:function(v){const l=this.getLabelForValue(v);return l.length>26?l.slice(0,25)+"…":l;}}}}}});
+};
+const ovbar=(id,labels,data,colors)=>chart(id,{type:"bar",
+  data:{labels,datasets:[{data,backgroundColor:colors||"#4f46e5",borderRadius:6,maxBarThickness:46}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>" "+c.parsed.y+" postings"}}},
+    scales:{y:{beginAtZero:true,grid:{color:"#eef1f6"},ticks:{precision:0}},x:{grid:{display:false},ticks:{font:{size:11}}}}}});
+const odoughnut=(id,labels,data,colors)=>chart(id,{type:"doughnut",
+  data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:1,borderColor:"#fff"}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"58%",
+    plugins:{legend:{position:"right",labels:{boxWidth:12,font:{size:11}}},tooltip:{callbacks:{label:c=>` ${c.label}: ${c.parsed}`}}}}});
+function filterO(){
+  let cutoff=null;
+  if(oState.range!=="all"){ const c=new Date(TODAY+"T00:00:00Z"); c.setUTCDate(c.getUTCDate()-oState.range); cutoff=c.toISOString().slice(0,10); }
+  return JOBS.filter(j=>{
+    if(cutoff && !(j.lastDate && j.lastDate>=cutoff)) return false;   // apply-by within the window (keeps still-open roles)
+    if(oState.program && j.program!==oState.program) return false;
+    if(oState.type==="ft" && j.intern) return false;
+    if(oState.type==="intern" && !j.intern) return false;
+    if(oState.exp!=null){ const lo=j.minExp==null?null:j.minExp/12, hi=j.maxExp==null?null:j.maxExp/12;
+      if(lo!=null&&lo>oState.exp) return false; if(hi!=null&&hi<oState.exp) return false; }
+    if(oState.q){ const hay=(j.company+" "+j.title+" "+j.program).toLowerCase(); if(!hay.includes(oState.q)) return false; }
+    return true;
+  });
+}
+function renderO(){
+  const f=filterO();
+  // KPIs
+  const seats=f.reduce((n,j)=>n+(j.openings||0),0), comp=new Set(f.map(j=>j.company)).size, offers=f.reduce((n,j)=>n+(j.offers||0),0);
+  $("oKpis").innerHTML=kp("Postings",f.length,oState.range==="all"?"all time":`apply-by, last ${oState.range}d or still open`)
+    +kp("Seats",seats.toLocaleString("en-IN"),"total openings")
+    +kp("Companies",comp,"distinct")
+    +kp("Offers",offers.toLocaleString("en-IN"),"made across these");
+  // roles on offer
+  const rg=by(f,j=>j.roleGroup); const rgN=[...rg.keys()].sort((a,b)=>rg.get(b).length-rg.get(a).length);
+  ohbar("oRoles",rgN,rgN.map(k=>rg.get(k).length),"#4f46e5","postings");
+  // seniority mix
+  const SEN=["Intern","Associate","Mid","Senior","Lead/Principal"], SENC=["#8b5cf6","#4f46e5","#2f9e6b","#e0932a","#e5484d"];
+  odoughnut("oSenior",SEN,SEN.map(s=>f.filter(j=>j.seniority===s).length),SENC);
+  // experience sought (min exp years)
+  const EB=[[0,1,"0-1"],[1,3,"1-3"],[3,5,"3-5"],[5,8,"5-8"],[8,12,"8-12"],[12,999,"12+"]];
+  const eb=EB.map(()=>0); let eUn=0;
+  f.forEach(j=>{ if(j.minExp==null){eUn++;return;} const y=j.minExp/12, i=EB.findIndex(b=>y>=b[0]&&y<b[1]); if(i>=0)eb[i]++; else eUn++; });
+  ovbar("oExpC",EB.map(b=>b[2]+" yr").concat(eUn?["n/a"]:[]),eb.concat(eUn?[eUn]:[]),"#4f46e5");
+  // pay on offer (max CTC band)
+  const CB=[[0,5,"<5"],[5,10,"5-10"],[10,15,"10-15"],[15,20,"15-20"],[20,30,"20-30"],[30,40,"30-40"],[40,9999,"40+"]];
+  const cb=CB.map(()=>0); let cUn=0;
+  f.forEach(j=>{ const v=j.maxCtc!=null?j.maxCtc:j.minCtc; if(v==null){cUn++;return;} const i=CB.findIndex(b=>v>=b[0]&&v<b[1]); if(i>=0)cb[i]++; else cUn++; });
+  ovbar("oCtc",CB.map(b=>b[2]).concat(["N/A"]),cb.concat([cUn]),CB.map(()=>"#2f9e6b").concat(["#c3cad8"]));
+  // hiring funnel
+  const stages=[["apps","Applications","#4f46e5"],["resume","Resume sent","#6366f1"],["shortlisted","Shortlisted","#e0932a"],["interviewed","Interviewed","#f0a84e"],["offers","Offers","#2f9e6b"]];
+  ohbar("oFunnel",stages.map(s=>s[1]),stages.map(s=>f.reduce((n,j)=>n+(j[s[0]]||0),0)),stages.map(s=>s[2]),"");
+  // top companies by postings
+  const cc=by(f,j=>j.company); const ccN=[...cc.keys()].sort((a,b)=>cc.get(b).length-cc.get(a).length).slice(0,20);
+  ohbar("oCompanies",ccN,ccN.map(k=>cc.get(k).length),"#243b6b","postings");
+  // detail table
+  const s=oState, numCols=new Set(["minExp","minCtc","notice","openings","e2","apps","shortlisted","offers"]);
+  const rows=[...f].sort((a,b)=>{ let x=a[s.c],y=b[s.c];
+    if(numCols.has(s.c)){x=x??-1;y=y??-1;} else {x=(x||"").toString().toLowerCase();y=(y||"").toString().toLowerCase();}
+    if(x<y)return s.dir==="asc"?-1:1; if(x>y)return s.dir==="asc"?1:-1; return 0; });
+  document.querySelectorAll("#oTbl th").forEach(th=>{th.classList.remove("sorted","asc");
+    if(th.dataset.c===s.c){th.classList.add("sorted");if(s.dir==="asc")th.classList.add("asc");}});
+  $("oCount").textContent=`${rows.length} of ${JOBS.length} postings`;
+  const body=$("oBody");
+  if(!rows.length){ body.innerHTML=`<tr><td colspan="12"><div class="empty">No openings match. Widen the time range or clear a filter.</div></td></tr>`; return; }
+  body.innerHTML=rows.map(j=>{ const closed=!(j.lastDate&&j.lastDate>=TODAY);
+    return `<tr${closed?' style="opacity:.5"':""}>`
+      +`<td>${esc(j.company)}</td><td>${esc(j.title)}</td><td>${esc(j.program)}</td>`
+      +`<td style="text-align:right">${expStr(j)}</td><td style="text-align:right">${payStr(j)}</td>`
+      +`<td style="text-align:right">${j.notice==null?"-":j.notice+"d"}</td>`
+      +`<td style="text-align:right">${j.openings??"-"}</td><td>${j.lastDate||"-"}</td>`
+      +`<td style="text-align:right">${j.e2??"-"}/${j.e3??"-"}/${j.e5??"-"}</td>`
+      +td(j.apps??"-")+td(j.shortlisted??"-")+td(j.offers??"-")+`</tr>`; }).join("");
+}
+
+const classEls=[...document.querySelectorAll(".wrap > :not(header):not(nav):not(.view):not(.tracks)")];
+function show(v){
+  classEls.forEach(e=>e.hidden=v!=="classes");
+  $("v-learners").hidden=v!=="learners"; $("v-combined").hidden=v!=="combined"; $("v-openings").hidden=v!=="openings";
+  const ts=document.getElementById("trackSel"); if(ts) ts.hidden=(v==="openings");
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  if(v==="learners")renderL(); else if(v==="combined")renderC(); else if(v==="openings")renderO();
+}
+// let the program switcher (other <script>) re-render whichever derived tab is open
+window.renderActive=()=>{ const v=document.querySelector(".tabs button.on")?.dataset.v; if(v==="learners")renderL(); else if(v==="combined")renderC(); };
+opts($("lBatch"),[...new Set(LEARNERS.map(l=>l.batch))].sort()); opts($("lStatus"),[...new Set(LEARNERS.map(l=>l.status))].sort());
+$("lBatch").onchange=$("lStatus").onchange=renderL;
+opts($("oProgram"),[...new Set(JOBS.map(j=>j.program).filter(Boolean))].sort());
+$("oSearch").oninput=e=>{oState.q=e.target.value.toLowerCase();renderO();};
+$("oProgram").onchange=e=>{oState.program=e.target.value;renderO();};
+$("oType").onchange=e=>{oState.type=e.target.value;renderO();};
+$("oExp").oninput=e=>{const v=parseFloat(e.target.value);oState.exp=isNaN(v)?null:v;renderO();};
+$("oRange").onclick=e=>{ const d=e.target.dataset.d; if(!d)return; oState.range=(d==="all")?"all":+d;
+  [...e.currentTarget.children].forEach(b=>b.classList.toggle("on",b.dataset.d===d)); renderO(); };
+$("oReset").onclick=()=>{oState.q="";oState.program="";oState.type="";oState.exp=null;oState.range=90;
+  $("oSearch").value="";$("oProgram").value="";$("oType").value="";$("oExp").value="";
+  document.querySelectorAll("#oRange button").forEach(b=>b.classList.toggle("on",b.dataset.d==="90")); renderO();};
+document.querySelectorAll("#oTbl th[data-c]").forEach(th=>th.onclick=()=>{
+  const c=th.dataset.c; oState.dir=oState.c===c&&oState.dir==="asc"?"desc":"asc"; oState.c=c; renderO(); });
+$("rangeCmb").onclick=e=>{ const d=e.target.dataset.d; if(!d)return; cRangeDays=(d==="all")?"all":+d;
+  [...e.currentTarget.children].forEach(b=>b.classList.toggle("on",b.dataset.d===d)); renderC(); };
+document.querySelector(".tabs").onclick=e=>{ if(e.target.dataset.v) show(e.target.dataset.v); };
+})();
+</script>
+
+</body>
+</html>
